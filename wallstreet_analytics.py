@@ -147,6 +147,9 @@ SECTOR_PEERS = {
 }
 
 def build_comps_table(target_ticker: str, df: pd.DataFrame) -> pd.DataFrame:
+    if "업종명" not in df.columns:
+        df = df.copy()
+        df["업종명"] = "기타"
     from data_loader import fetch_market_data_parallel, calculate_scores
     target_str = str(target_ticker).strip()
     target_rows = df[df["티커"].astype(str).str.strip() == target_str]
