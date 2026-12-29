@@ -5,6 +5,28 @@ import FinanceDataReader as fdr
 import pandas as pd
 import streamlit as st
 
+def _build_market_index_card_html(market_type: str) -> str:
+    idx_list = _fetch_market_indices(market_type)
+    rows_html = []
+    for label, val, pct, is_up in idx_list:
+        short_lbl = label.split(" (")[0]
+        color = "#10b981" if is_up else "#ef4444"
+        rows_html.append(
+            f"<div style='display:flex;justify-content:space-between;align-items:baseline;font-size:0.92rem;'>"
+            f"<span style='color:#94a3b8;font-weight:600;'>{short_lbl}</span>"
+            f"<span><b style='color:#f8fafc;margin-right:6px;'>{val}</b>"
+            f"<span style='color:{color};font-weight:700;font-size:0.8rem;'>{pct}</span></span>"
+            f"</div>"
+        )
+    inner = "".join(rows_html)
+    return (
+        "<div class='kpi-card'>"
+        "<div class='kpi-label'><span>주요 시장 지수</span><span>&#128200;</span></div>"
+        f"<div style='margin-top:6px;display:flex;flex-direction:column;gap:6px;'>{inner}</div>"
+        "</div>"
+    )
+
+
 @st.cache_data(ttl=300)
 def _fetch_market_indices(market_type: str):
     import yfinance as _yf
@@ -296,12 +318,14 @@ top_stock = df.sort_values(by="종합 스코어", ascending=False).iloc[0] if no
 top_name = top_stock['종목명'] if top_stock is not None else '-'
 top_score = top_stock['종합 스코어'] if top_stock is not None else 0.0
 
+_idx_card_html = _build_market_index_card_html(selected_market)
 st.markdown(f"""
 <div class='kpi-auto-grid'>
     <div class='kpi-card'><div class='kpi-label'><span>분석 유니버스</span><span>🌐</span></div><div class='kpi-val'>{len(df):,} 종목</div><div class='kpi-sub'>✓ {src_label} 연동 중</div></div>
     <div class='kpi-card'><div class='kpi-label'><span>시장 평균 PER / ROE</span><span>📊</span></div><div class='kpi-val'>{avg_per:.1f}배 <span style='font-size:1.1rem;color:#38bdf8;'>({avg_roe:.1f}%)</span></div><div class='kpi-sub'>TTM 실적 및 자본 효율성</div></div>
     <div class='kpi-card'><div class='kpi-label'><span>Sweet Spot / 매수타점</span><span>🎯</span></div><div class='kpi-val' style='color:#34d399;'>{len(sweet_df):,} / {len(buy_signals):,}</div><div class='kpi-sub'>PEG&lt;1.0 / 3박자 타점 충족</div></div>
     <div class='kpi-card'><div class='kpi-label'><span>종합 1위 주도주</span><span>👑</span></div><div class='kpi-val' style='color:#a855f7;'>{top_score:.1f}점</div><div class='kpi-sub'>🔥 <b>{top_name}</b> (가중치 최우수)</div></div>
+    {_idx_card_html}
 </div>
 """, unsafe_allow_html=True)
 
