@@ -37,6 +37,11 @@ def get_session():
         "Accept": "application/json, text/plain, */*",
         "Accept-Language": "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7",
     })
+    # _aq_retry_mounted
+    _retry = Retry(total=3, connect=3, read=3, backoff_factor=0.4, status_forcelist=[429, 500, 502, 503, 504])
+    _adapter = HTTPAdapter(max_retries=_retry, pool_connections=16, pool_maxsize=16)
+    session.mount("https://", _adapter)
+    session.mount("http://", _adapter)
     return session
 
 GLOBAL_SESSION = get_session()
@@ -65,7 +70,7 @@ def get_krx_sector(ticker: str) -> str:
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
             "Referer": "https://finance.daum.net"
         }
-        r = requests.get(f"https://finance.daum.net/api/quotes/A{clean}", headers=headers, timeout=2.5)
+        r = requests.get(f"https://finance.daum.net/api/quotes/A{clean}", headers=headers, timeout=5.0)
         if r.status_code == 200:
             d = r.json()
             sec = d.get("wicsSectorName") or d.get("sectorName")
@@ -117,7 +122,7 @@ def fetch_naver_financials(ticker: str) -> dict:
     
     # 1. 기본 시세 및 업종명 추출
     try:
-        r_basic = session.get(f"https://m.stock.naver.com/api/stock/{clean_ticker}/basic", timeout=3.5)
+        r_basic = session.get(f"https://m.stock.naver.com/api/stock/{clean_ticker}/basic", timeout=7.0)
         if r_basic.status_code == 200:
             b_json = r_basic.json()
             now_p = _safe_float(b_json.get("nowPrice"))
@@ -131,7 +136,7 @@ def fetch_naver_financials(ticker: str) -> dict:
 
     # 2. 통합 지표 및 실제 동일업종 비교군(compareList) 추출
     try:
-        r_int = session.get(f"https://m.stock.naver.com/api/stock/{clean_ticker}/integration", timeout=3.5)
+        r_int = session.get(f"https://m.stock.naver.com/api/stock/{clean_ticker}/integration", timeout=7.0)
         if r_int.status_code == 200:
             i_json = r_int.json()
             info_map = {item.get("code"): item.get("value") for item in i_json.get("totalInfos", [])}
@@ -164,7 +169,7 @@ def fetch_naver_financials(ticker: str) -> dict:
 
     # 3. 연간 재무제표
     try:
-        r_ann = session.get(f"https://m.stock.naver.com/api/stock/{clean_ticker}/finance/annual", timeout=3.5)
+        r_ann = session.get(f"https://m.stock.naver.com/api/stock/{clean_ticker}/finance/annual", timeout=7.0)
         if r_ann.status_code == 200:
             a_json = r_ann.json()
             fin = a_json.get("financeInfo", {})
@@ -211,7 +216,7 @@ def fetch_naver_financials(ticker: str) -> dict:
 
     # 4. 분기 재무제표
     try:
-        r_q = session.get(f"https://m.stock.naver.com/api/stock/{clean_ticker}/finance/quarter", timeout=3.5)
+        r_q = session.get(f"https://m.stock.naver.com/api/stock/{clean_ticker}/finance/quarter", timeout=7.0)
         if r_q.status_code == 200:
             q_json = r_q.json()
             fin_q = q_json.get("financeInfo", {})
@@ -339,7 +344,7 @@ def fetch_single_stock(market_type: str, item: dict, kis_client=None) -> dict:
 def fetch_market_data_parallel(market_type: str, stock_items: list, kis_client=None) -> pd.DataFrame:
     results = []
     max_workers = min(16, max(len(stock_items), 1))
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+    with ThreadPoolExecutor(max_workers=min(4, max_workers) if isinstance(max_workers, int) else 4) as executor:
         future_map = {executor.submit(fetch_single_stock, market_type, item, kis_client): item for item in stock_items}
         for future in as_completed(future_map):
             try:
@@ -417,7 +422,7 @@ def fetch_intraday_chart(ticker: str, market_type: str, interval: str = "1m") ->
         c_tick = clean_ticker.zfill(6)
         try:
             url = f"https://m.stock.naver.com/front-api/v1/chart/domestic/price?code={c_tick}&timeframe=minute&count=120"
-            r = session.get(url, timeout=3.5)
+            r = session.get(url, timeout=7.0)
             if r.status_code == 200:
                 j = r.json()
                 items = j.get("result", {}).get("priceInfos", [])
@@ -460,10 +465,10 @@ def fetch_quarterly_detailed_matrix(market_type: str, ticker: str) -> pd.DataFra
     if market_type == "국내 주식 (KRX)":
         c_tick = clean_ticker.zfill(6)
         try:
-            r_q = session.get(f"https://m.stock.naver.com/api/stock/{c_tick}/finance/quarter", timeout=4)
+            r_q = session.get(f"https://m.stock.naver.com/api/stock/{c_tick}/finance/quarter", timeout=7.0)
             q_fin = r_q.json().get("financeInfo", {}) if r_q.status_code == 200 else {}
             tr_q = q_fin.get("trTitleList", [])
-            r_a = session.get(f"https://m.stock.naver.com/api/stock/{c_tick}/finance/annual", timeout=4)
+            r_a = session.get(f"https://m.stock.naver.com/api/stock/{c_tick}/finance/annual", timeout=7.0)
             a_fin = r_a.json().get("financeInfo", {}) if r_a.status_code == 200 else {}
             tr_a = a_fin.get("trTitleList", [])
             target_metrics = ["매출액", "영업이익", "당기순이익", "영업이익률", "순이익률", "ROE", "EPS", "PER", "PBR"]
@@ -534,7 +539,7 @@ def fetch_stock_news(market_type: str, ticker: str) -> list:
     if market_type == "국내 주식 (KRX)":
         c_tick = clean_ticker.zfill(6)
         try:
-            r = session.get(f"https://m.stock.naver.com/api/news/stock/{c_tick}?pageSize=8&page=1", timeout=3.5)
+            r = session.get(f"https://m.stock.naver.com/api/news/stock/{c_tick}?pageSize=8&page=1", timeout=7.0)
             if r.status_code == 200:
                 for group in r.json():
                     for it in group.get("items", []):
@@ -576,7 +581,7 @@ def fetch_stock_reports_and_consensus(market_type: str, ticker: str, current_pri
     if market_type == "국내 주식 (KRX)":
         c_tick = clean_ticker.zfill(6)
         try:
-            r_int = session.get(f"https://m.stock.naver.com/api/stock/{c_tick}/integration", timeout=3.5)
+            r_int = session.get(f"https://m.stock.naver.com/api/stock/{c_tick}/integration", timeout=7.0)
             if r_int.status_code == 200:
                 data = r_int.json()
                 cns = data.get("consensusInfo", {})

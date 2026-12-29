@@ -331,7 +331,6 @@ current_tab = st.radio("메뉴 탭 이동", tab_options, horizontal=True, label_
 def smart_stock_selector(label_prefix: str, key_suffix: str):
     all_names = df["종목명"].tolist()
     default_idx = all_names.index(st.session_state.shared_selected_stock) if ("shared_selected_stock" in st.session_state and st.session_state.shared_selected_stock in all_names) else 0
-    _render_market_index_banner()
     c_search, c_pick = st.columns([1.6, 2.4])
     with c_search:
         kw = st.text_input(f"🔍 {label_prefix} 검색", placeholder="종목명 입력...", key=f"kw_{key_suffix}")

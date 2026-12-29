@@ -164,7 +164,7 @@ def build_comps_table(target_ticker: str, df: pd.DataFrame) -> pd.DataFrame:
             return calculate_scores(raw_peers, 25, 40, 25, 10)
     t_ind = str(t_row.get("업종명", "")).strip()
     if t_ind and t_ind.lower() not in ["stock", "국내상장사", "us equity"]:
-        same_ind = df[df["인종명"].astype(str).str.strip() == t_ind]
+        same_ind = df[df["업종명"].astype(str).str.strip() == t_ind]
         if len(same_ind) >= 2:
             return same_ind.head(5)
     return target_rows
